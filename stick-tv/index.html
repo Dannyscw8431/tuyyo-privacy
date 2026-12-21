@@ -1,0 +1,38 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stick TV</title>
+<style>body{margin:0;background:#07071c;color:#fff;font-family:system-ui,sans-serif;text-align:center}
+#code{font-size:22vw;letter-spacing:.12em;font-weight:800;margin:8vh 0 2vh;color:#20e6df}
+video{width:100vw;height:100vh;background:#000;display:none}
+.mut{opacity:.8;font-size:3.2vw;padding:0 6vw}</style></head><body>
+<div id="wait"><div style="font-size:5vw;margin-top:6vh">&#128250; Stick TV</div>
+<div id="code">&middot;&middot;&middot;&middot;</div>
+<p class="mut">En Stick toca Transmitir &rarr; Vincular con c&oacute;digo<br>y escribe estos 4 d&iacute;gitos.</p></div>
+<video id="v" controls autoplay playsinline></video>
+<script>
+var BASE="https://whittakermt5-default-rtdb.firebaseio.com/tuyyo/stick";
+var code=String(Math.floor(1000+Math.random()*9000));
+document.getElementById("code").textContent=code;
+var last=0,v=document.getElementById("v");
+function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
+ body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80)})}).catch(function(){});}
+alive();setInterval(alive,15000);
+function poll(){
+ fetch(BASE+"/tvcode/"+code+"/cmd.json").then(function(r){return r.json();})
+ .then(function(c){
+  if(c&&c.ts&&c.ts!==last){last=c.ts;
+   if(c.action==="play"&&c.url){
+     document.getElementById("wait").style.display="none";
+     v.style.display="block";
+     if(v.src!==c.url)v.src=c.url;
+     try{v.currentTime=c.pos||0;}catch(e){}
+     v.play().catch(function(){});
+     document.title=c.title||"Stick TV";
+   }else if(c.action==="pause")v.pause();
+   else if(c.action==="stop"){v.pause();v.removeAttribute("src");v.load();
+     v.style.display="none";document.getElementById("wait").style.display="block";}
+  }
+ }).catch(function(){});
+}
+setInterval(poll,1200);poll();
+</script></body></html>
