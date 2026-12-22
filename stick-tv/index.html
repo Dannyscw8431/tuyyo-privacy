@@ -79,14 +79,15 @@ document.getElementById("official").addEventListener("click",function(){
  if(officialUrl)window.open(officialUrl,"_blank");});
 function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),cmdTs:c.ts||0,action:c.action||"",
-  id:c.id||"",title:c.title||"",
+  id:c.id||"",title:c.title||"",pos:Math.floor(curPos||0),
+  anuncios278:1,recargas:recargas278,
   type:c.type||(c.url?"direct":"embed"),state:state})}).catch(function(){});}
 var estadoEl=document.getElementById("estado");
 function setEstado(t){if(estadoEl)estadoEl.textContent=t;}
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1})})
+  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1,sincronia277:1,anuncios278:1})})
  .then(function(r){setEstado(r.ok?"Conectado - esperando a Stick (codigo "+code+")"
    :"Reintentando conexion...");if(!r.ok)setTimeout(alive,3000);})
  .catch(function(){setEstado("Sin conexion - reintentando...");setTimeout(alive,3000);});}
@@ -97,12 +98,16 @@ function stopAll(c){try{v.pause();}catch(e){}v.removeAttribute("src");v.load();
  queue={prev:null,next:null,list:[]};history=[];curItem=null;cur=null;
  setEstado("Desconectado - esperando a Stick (codigo "+code+")");
  if(c)ack(c,"detenido");}
+var recargas278=0,embedId278="";
+function embedKey278(u){return String(u||"").replace(/([?&])start=\d+/g,"$1").replace(/[?&]$/,"");}
+function ytCmd278(func,args){try{f.contentWindow.postMessage(JSON.stringify(
+ {event:"command",func:func,args:args||[]}),"*");}catch(e){}}
 function playDirect(c){f.removeAttribute("src");f.style.display="none";
  wait.style.display="none";setEstado("Reproduciendo");v.style.display="block";bar.style.display="flex";
  officialUrl=c.official||"";
  document.getElementById("official").style.display=officialUrl?"":"none";
- if(v.src!==c.url)v.src=c.url;
- try{v.currentTime=c.pos||0;}catch(e){}
+ if(v.src!==c.url){v.src=c.url;try{v.currentTime=c.pos||0;}catch(e){}}
+ else if(Math.abs((v.currentTime||0)-(c.pos||0))>4){try{v.currentTime=c.pos||0;}catch(e){}}
  v.play().then(function(){ack(c,"reproduciendo");showMsg("");})
  .catch(function(){showMsg("Toca reproducir en la TV/PC");ack(c,"espera-toque");});
  document.title=c.title||"Stick TV / PC";}
@@ -110,7 +115,8 @@ function playEmbed(c){try{v.pause();}catch(e){}v.style.display="none";
  wait.style.display="none";setEstado("Reproduciendo oficial");f.style.display="block";bar.style.display="flex";
  officialUrl=c.official||c.embed||"";
  document.getElementById("official").style.display=officialUrl?"":"none";
- if(f.src!==c.embed)f.src=c.embed;
+ if(embedKey278(f.src)===embedKey278(c.embed)&&f.src){ytCmd278("seekTo",[c.pos||0,true]);ytCmd278("playVideo",[]);try{f.contentWindow.postMessage({type:"play","x-tiktok-player":true},"*");}catch(e){}ack(c,"embed-comando-sin-recarga");document.title=c.title||"Stick TV / PC";return;}
+ f.src=c.embed;embedId278=c.id||"";
  showMsg("Reproductor oficial en TV/PC. Si la plataforma lo bloquea, toca Abrir oficial.");
  setTimeout(function(){showMsg("");},6000);
  ack(c,"embed-oficial");document.title=c.title||"Stick TV / PC";}
@@ -120,7 +126,7 @@ function pauseAll(c){try{v.pause();}catch(e){}
  try{f.contentWindow.postMessage({type:"pause","x-tiktok-player":true},"*");}catch(e){}
  if(c)ack(c,"pausa");}
 function resumeAll(c){
- if(f.style.display==="block"&&c.embed&&f.src!==c.embed){playEmbed(c);return;}
+ if(f.style.display==="block"&&c.embed&&embedKey278(f.src)!==embedKey278(c.embed)){playEmbed(c);return;}
  if(v.style.display==="block"){v.play().catch(function(){});ack(c,"reproduciendo");return;}
  try{f.contentWindow.postMessage(JSON.stringify(
   {event:"command",func:"playVideo",args:[]}),"*");}catch(e){}
@@ -131,12 +137,18 @@ function poll(){
  .then(function(c){
   if(c&&c.ts&&c.ts!==last){last=c.ts;
    if(c.action==="queue"){queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};if(cur)cur.id=c.id||cur.id;ack(c,"cola-actualizada");return;}
-   cur=c;curItem={id:c.id||"",type:c.type||(c.url?"direct":"embed"),url:c.url||"",embed:c.embed||"",official:c.official||"",title:c.title||"Stick"};history=[];queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};showBar();
+   if(c.action==="seek"){seekCmd278(c);showBar();return;}
+   if(c.action==="speed"){speedCmd278(c);showBar();return;}
+   if(c.action==="pause"){pauseAll(c);showBar();return;}
+   if(c.action==="stop"){stopAll(c);return;}
+   var mismo278=cur&&c.id&&cur.id===c.id;
+   cur=c;curItem={id:c.id||"",type:c.type||(c.url?"direct":"embed"),url:c.url||"",embed:c.embed||"",official:c.official||"",title:c.title||"Stick"};
+   if(!mismo278)history=[];
+   if(c.queue||c.next||!mismo278)queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};
+   showBar();
    if(c.action==="play"&&c.url)playDirect(c);
    else if(c.action==="play"&&c.embed)playEmbed(c);
    else if(c.action==="play")resumeAll(c);
-   else if(c.action==="pause")pauseAll(c);
-   else if(c.action==="stop")stopAll(c);
   }}).catch(function(){setEstado("Reintentando... codigo "+code);});}
 
 var cur=null,queue={prev:null,next:null},hideTimer=null;
@@ -224,5 +236,18 @@ document.addEventListener("keydown",function(e){
  else if(e.key==="f"||e.key==="F")fullscreen();
  showBar();});
 
+function seekCmd278(c){
+ if(v.style.display==="block"){try{v.currentTime=c.pos||0;}catch(e){}
+  v.play().catch(function(){});}
+ else{ytCmd278("seekTo",[c.pos||0,true]);ytCmd278("playVideo",[]);}
+ ack(c,"seek-sin-recarga");}
+function speedCmd278(c){
+ var sp=c.speed||1;
+ if(v.style.display==="block"){try{v.playbackRate=sp;}catch(e){}}
+ else ytCmd278("setPlaybackRate",[sp]);
+ ack(c,"velocidad-sin-recarga");}
+setInterval(function(){
+ if(f.style.display==="block")try{f.contentWindow.postMessage(
+  JSON.stringify({event:"listening",id:"stick278"}),"*");}catch(e){}},2000);
 setInterval(poll,700);poll();
 </script></body></html>
