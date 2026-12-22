@@ -8,7 +8,18 @@
 #qr img,#qr canvas{width:min(34vmin,300px);height:min(34vmin,300px)}
 .mut{opacity:.9;font-size:min(3.4vw,24px);padding:0 6vw;margin:0}
 button{font-size:min(3vw,22px);padding:14px 34px;border:0;border-radius:999px;background:#20e6df;color:#04131a;font-weight:800;cursor:pointer}
-video,iframe{width:100vw;height:100vh;background:#000;display:none;border:0}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+video,iframe{width:100vw;height:100vh;background:#000;display:none;border:0;object-fit:contain}
+body.fmt-169 video,body.fmt-169 iframe{width:min(100vw,177.78vh);height:min(56.25vw,100vh)}
+body.fmt-43 video,body.fmt-43 iframe{width:min(100vw,133.33vh);height:min(75vw,100vh)}
+body.fmt-916 video,body.fmt-916 iframe{width:min(56.25vh,100vw);height:min(177.78vw,100vh)}
+body.fmt-fill video,body.fmt-fill iframe{width:100vw;height:100vh;object-fit:cover}
+#bar{align-items:center;flex-wrap:wrap;opacity:1;transition:opacity .3s}
+#bar.hide{opacity:0;pointer-events:none}
+#bar button{font-size:18px;padding:10px 16px}
+#seek{flex:1;min-width:160px;accent-color:#20e6df}
+#time{font-size:16px;min-width:110px}
+select{font-size:16px;padding:10px;border-radius:999px;border:0;font-weight:700}
 #bar{position:fixed;left:0;right:0;bottom:0;display:none;gap:12px;justify-content:center;padding:14px;background:linear-gradient(transparent,rgba(0,0,0,.85))}
 #msg{position:fixed;top:0;left:0;right:0;padding:14px;background:rgba(0,0,0,.75);font-size:min(3vw,22px);display:none}</style></head><body>
 <div id="wait"><div style="font-size:min(5vw,44px)">&#128250; Stick TV / PC</div>
@@ -16,11 +27,21 @@ video,iframe{width:100vw;height:100vh;background:#000;display:none;border:0}
 <div id="code">&middot;&middot;&middot;&middot;</div>
 <p class="mut">En Stick toca Transmitir &rarr; <b>Escanear QR</b><br>o marca estos 4 d&iacute;gitos en el teclado de Stick.</p>
 <button id="fs" type="button">Pantalla completa</button></div>
-<video id="v" controls autoplay playsinline></video>
-<iframe id="f" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<div id="stage"><video id="v" autoplay playsinline></video>
+<iframe id="f" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
 <div id="msg"></div>
-<div id="bar"><button id="official" type="button">Abrir oficial</button>
-<button id="fs2" type="button">Pantalla completa</button></div>
+<div id="bar"><button id="prev" type="button" title="Anterior">&#9198;</button>
+<button id="back10" type="button">-10</button>
+<button id="playpause" type="button">&#10074;&#10074;</button>
+<button id="fwd10" type="button">+10</button>
+<button id="next" type="button" title="Siguiente">&#9197;</button>
+<input id="seek" type="range" min="0" max="100" value="0">
+<span id="time">0:00 / 0:00</span>
+<select id="fmt"><option value="">Completo</option><option value="169">16:9</option>
+<option value="43">4:3</option><option value="916">9:16</option>
+<option value="fill">Rellenar</option></select>
+<button id="official" type="button">Abrir oficial</button>
+<button id="fs2" type="button">Expandir</button></div>
 <script>/**
  * Minified by jsDelivr using Terser v5.37.0.
  * Original file: /npm/qrcode-generator@1.4.4/qrcode.js
@@ -56,7 +77,7 @@ function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1})}).catch(function(){});}
+  qr:1,embed:1,controles274:1})}).catch(function(){});}
 alive();setInterval(alive,15000);
 function stopAll(c){try{v.pause();}catch(e){}v.removeAttribute("src");v.load();
  v.style.display="none";f.removeAttribute("src");f.style.display="none";
@@ -94,12 +115,86 @@ function resumeAll(c){
 function poll(){
  fetch(BASE+"/tvcode/"+code+"/cmd.json").then(function(r){return r.json();})
  .then(function(c){
-  if(c&&c.ts&&c.ts!==last){last=c.ts;
+  if(c&&c.ts&&c.ts!==last){last=c.ts;cur=c;queue={prev:c.prev||null,next:c.next||null};showBar();
    if(c.action==="play"&&c.url)playDirect(c);
    else if(c.action==="play"&&c.embed)playEmbed(c);
    else if(c.action==="play")resumeAll(c);
    else if(c.action==="pause")pauseAll(c);
    else if(c.action==="stop")stopAll(c);
   }}).catch(function(){});}
-setInterval(poll,900);poll();
+
+var cur=null,queue={prev:null,next:null},hideTimer=null;
+function fmtTime(s){s=Math.max(0,Math.floor(s||0));
+ return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2);}
+function showBar(){bar.classList.remove("hide");
+ clearTimeout(hideTimer);
+ hideTimer=setTimeout(function(){bar.classList.add("hide");},4000);}
+document.addEventListener("mousemove",showBar);
+document.addEventListener("click",showBar);
+function applyFmt(val){
+ document.body.className=val?("fmt-"+val):"";
+ try{localStorage.setItem("stick274fmt",val||"");}catch(e){}
+ document.getElementById("fmt").value=val||"";}
+try{applyFmt(localStorage.getItem("stick274fmt")||"");}catch(e){}
+document.getElementById("fmt").addEventListener("change",function(){
+ applyFmt(this.value);showBar();});
+function playItem(it){
+ if(!it)return;
+ var c={action:"play",type:it.type,url:it.url||"",embed:it.embed||"",
+  official:it.official||"",title:it.title||"Stick",pos:0,ts:Date.now(),
+  prev:null,next:null};
+ if(it.type==="direct"&&it.url)playDirect(c);
+ else if(it.embed)playEmbed(c);
+ cur=c;ack(c,"cola-pc");}
+function step(dir){
+ var it=dir>0?queue.next:queue.prev;
+ if(it){playItem(it);showBar();}
+ else showMsg(dir>0?"Sin siguiente en la cola":"Sin anterior en la cola");}
+document.getElementById("next").addEventListener("click",function(){step(1);});
+document.getElementById("prev").addEventListener("click",function(){step(-1);});
+function seekBy(d){
+ if(v.style.display==="block"){v.currentTime=Math.max(0,v.currentTime+d);}
+ else{try{f.contentWindow.postMessage(JSON.stringify(
+  {event:"command",func:"seekTo",args:[Math.max(0,(curPos||0)+d),true]}),"*");}catch(e){}}
+ showBar();}
+document.getElementById("back10").addEventListener("click",function(){seekBy(-10);});
+document.getElementById("fwd10").addEventListener("click",function(){seekBy(10);});
+var paused=false,curPos=0,curDur=0;
+function togglePlay(){
+ if(v.style.display==="block"){
+  if(v.paused)v.play().catch(function(){});else v.pause();
+  paused=v.paused;}
+ else{paused=!paused;
+  if(paused)pauseAll(null);else resumeAll(cur||{});}
+ document.getElementById("playpause").innerHTML=paused?"&#9654;":"&#10074;&#10074;";
+ showBar();}
+document.getElementById("playpause").addEventListener("click",togglePlay);
+var seekEl=document.getElementById("seek"),timeEl=document.getElementById("time");
+seekEl.addEventListener("input",function(){
+ var t=(+this.value/100)*(curDur||v.duration||0);
+ if(v.style.display==="block")v.currentTime=t;
+ else{try{f.contentWindow.postMessage(JSON.stringify(
+  {event:"command",func:"seekTo",args:[t,true]}),"*");}catch(e){}}
+ showBar();});
+setInterval(function(){
+ if(v.style.display==="block"){curPos=v.currentTime;curDur=v.duration||0;}
+ if(curDur>0)seekEl.value=Math.round(curPos/curDur*100);
+ timeEl.textContent=fmtTime(curPos)+" / "+fmtTime(curDur);},500);
+v.addEventListener("ended",function(){ack(cur||{},"terminado");step(1);});
+window.addEventListener("message",function(e){
+ try{var d=typeof e.data==="string"?JSON.parse(e.data):e.data;
+  if(d&&d.event==="infoDelivery"&&d.info){
+   if(typeof d.info.currentTime==="number")curPos=d.info.currentTime;
+   if(typeof d.info.duration==="number")curDur=d.info.duration;
+   if(d.info.playerState===0){ack(cur||{},"terminado");step(1);}}
+  if(d&&(d.type==="ended"||d.event==="ended"))step(1);
+ }catch(err){}});
+document.addEventListener("keydown",function(e){
+ if(e.key==="ArrowRight")step(1);
+ else if(e.key==="ArrowLeft")step(-1);
+ else if(e.key===" "){e.preventDefault();togglePlay();}
+ else if(e.key==="f"||e.key==="F")fullscreen();
+ showBar();});
+
+setInterval(poll,700);poll();
 </script></body></html>
