@@ -26,6 +26,7 @@ select{font-size:16px;padding:10px;border-radius:999px;border:0;font-weight:700}
 <div id="qr" aria-label="QR para vincular"></div>
 <div id="code">&middot;&middot;&middot;&middot;</div>
 <p class="mut">En Stick toca Transmitir &rarr; <b>Escanear QR</b><br>o marca estos 4 d&iacute;gitos en el teclado de Stick.</p>
+<p class="mut" id="estado">Esperando a Stick...</p>
 <button id="fs" type="button">Pantalla completa</button></div>
 <div id="stage"><video id="v" autoplay playsinline></video>
 <iframe id="f" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
@@ -53,9 +54,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 <script>
 var BASE="https://whittakermt5-default-rtdb.firebaseio.com/tuyyo/stick";
 var code="";
-try{code=localStorage.getItem("stick272code")||"";}catch(e){}
-if(!/^[0-9]{4}$/.test(code)){code=String(Math.floor(1000+Math.random()*9000));
- try{localStorage.setItem("stick272code",code);}catch(e){}}
+try{var q=new URLSearchParams(location.search).get("code")||"";
+ if(/^[0-9]{4}$/.test(q))code=q;}catch(e){}
+if(!code)try{code=localStorage.getItem("stick272code")||"";}catch(e){}
+if(!code)try{var m=document.cookie.match(/(?:^|; )stick272code=([0-9]{4})/);
+ if(m)code=m[1];}catch(e){}
+if(!/^[0-9]{4}$/.test(code)){code=String(Math.floor(1000+Math.random()*9000));}
+try{localStorage.setItem("stick272code",code);}catch(e){}
+try{document.cookie="stick272code="+code+";max-age=31536000;path=/;SameSite=Lax";}catch(e){}
 document.getElementById("code").textContent=code;
 try{var qr=qrcode(0,"M");qr.addData("stick-tv:"+code);qr.make();
  document.getElementById("qr").innerHTML=qr.createImgTag(8,8);}catch(e){
@@ -74,17 +80,22 @@ document.getElementById("official").addEventListener("click",function(){
 function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),cmdTs:c.ts||0,action:c.action||"",
   type:c.type||(c.url?"direct":"embed"),state:state})}).catch(function(){});}
+var estadoEl=document.getElementById("estado");
+function setEstado(t){if(estadoEl)estadoEl.textContent=t;}
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1,controles274:1})}).catch(function(){});}
+  qr:1,embed:1,controles274:1,qr275:1})})
+ .then(function(r){setEstado(r.ok?"Conectado - esperando a Stick (codigo "+code+")"
+   :"Reintentando conexion...");if(!r.ok)setTimeout(alive,3000);})
+ .catch(function(){setEstado("Sin conexion - reintentando...");setTimeout(alive,3000);});}
 alive();setInterval(alive,15000);
 function stopAll(c){try{v.pause();}catch(e){}v.removeAttribute("src");v.load();
  v.style.display="none";f.removeAttribute("src");f.style.display="none";
  bar.style.display="none";showMsg("");wait.style.display="flex";
  if(c)ack(c,"detenido");}
 function playDirect(c){f.removeAttribute("src");f.style.display="none";
- wait.style.display="none";v.style.display="block";bar.style.display="flex";
+ wait.style.display="none";setEstado("Reproduciendo");v.style.display="block";bar.style.display="flex";
  officialUrl=c.official||"";
  document.getElementById("official").style.display=officialUrl?"":"none";
  if(v.src!==c.url)v.src=c.url;
@@ -93,7 +104,7 @@ function playDirect(c){f.removeAttribute("src");f.style.display="none";
  .catch(function(){showMsg("Toca reproducir en la TV/PC");ack(c,"espera-toque");});
  document.title=c.title||"Stick TV / PC";}
 function playEmbed(c){try{v.pause();}catch(e){}v.style.display="none";
- wait.style.display="none";f.style.display="block";bar.style.display="flex";
+ wait.style.display="none";setEstado("Reproduciendo oficial");f.style.display="block";bar.style.display="flex";
  officialUrl=c.official||c.embed||"";
  document.getElementById("official").style.display=officialUrl?"":"none";
  if(f.src!==c.embed)f.src=c.embed;
@@ -121,7 +132,7 @@ function poll(){
    else if(c.action==="play")resumeAll(c);
    else if(c.action==="pause")pauseAll(c);
    else if(c.action==="stop")stopAll(c);
-  }}).catch(function(){});}
+  }}).catch(function(){setEstado("Reintentando... codigo "+code);});}
 
 var cur=null,queue={prev:null,next:null},hideTimer=null;
 function fmtTime(s){s=Math.max(0,Math.floor(s||0));
