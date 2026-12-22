@@ -79,13 +79,14 @@ document.getElementById("official").addEventListener("click",function(){
  if(officialUrl)window.open(officialUrl,"_blank");});
 function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),cmdTs:c.ts||0,action:c.action||"",
+  id:c.id||"",title:c.title||"",
   type:c.type||(c.url?"direct":"embed"),state:state})}).catch(function(){});}
 var estadoEl=document.getElementById("estado");
 function setEstado(t){if(estadoEl)estadoEl.textContent=t;}
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1,controles274:1,qr275:1})})
+  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1})})
  .then(function(r){setEstado(r.ok?"Conectado - esperando a Stick (codigo "+code+")"
    :"Reintentando conexion...");if(!r.ok)setTimeout(alive,3000);})
  .catch(function(){setEstado("Sin conexion - reintentando...");setTimeout(alive,3000);});}
@@ -93,6 +94,8 @@ alive();setInterval(alive,15000);
 function stopAll(c){try{v.pause();}catch(e){}v.removeAttribute("src");v.load();
  v.style.display="none";f.removeAttribute("src");f.style.display="none";
  bar.style.display="none";showMsg("");wait.style.display="flex";
+ queue={prev:null,next:null,list:[]};history=[];curItem=null;cur=null;
+ setEstado("Desconectado - esperando a Stick (codigo "+code+")");
  if(c)ack(c,"detenido");}
 function playDirect(c){f.removeAttribute("src");f.style.display="none";
  wait.style.display="none";setEstado("Reproduciendo");v.style.display="block";bar.style.display="flex";
@@ -126,7 +129,9 @@ function resumeAll(c){
 function poll(){
  fetch(BASE+"/tvcode/"+code+"/cmd.json").then(function(r){return r.json();})
  .then(function(c){
-  if(c&&c.ts&&c.ts!==last){last=c.ts;cur=c;queue={prev:c.prev||null,next:c.next||null};showBar();
+  if(c&&c.ts&&c.ts!==last){last=c.ts;
+   if(c.action==="queue"){queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};if(cur)cur.id=c.id||cur.id;ack(c,"cola-actualizada");return;}
+   cur=c;curItem={id:c.id||"",type:c.type||(c.url?"direct":"embed"),url:c.url||"",embed:c.embed||"",official:c.official||"",title:c.title||"Stick"};history=[];queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};showBar();
    if(c.action==="play"&&c.url)playDirect(c);
    else if(c.action==="play"&&c.embed)playEmbed(c);
    else if(c.action==="play")resumeAll(c);
@@ -149,18 +154,30 @@ function applyFmt(val){
 try{applyFmt(localStorage.getItem("stick274fmt")||"");}catch(e){}
 document.getElementById("fmt").addEventListener("change",function(){
  applyFmt(this.value);showBar();});
+var curItem=null,history=[];
 function playItem(it){
  if(!it)return;
- var c={action:"play",type:it.type,url:it.url||"",embed:it.embed||"",
-  official:it.official||"",title:it.title||"Stick",pos:0,ts:Date.now(),
-  prev:null,next:null};
+ var c={action:"play",id:it.id||"",type:it.type,url:it.url||"",embed:it.embed||"",
+  official:it.official||"",title:it.title||"Stick",pos:0,ts:Date.now()};
  if(it.type==="direct"&&it.url)playDirect(c);
  else if(it.embed)playEmbed(c);
- cur=c;ack(c,"cola-pc");}
+ cur=c;curItem=it;ack(c,"cola-pc");}
 function step(dir){
- var it=dir>0?queue.next:queue.prev;
- if(it){playItem(it);showBar();}
- else showMsg(dir>0?"Sin siguiente en la cola":"Sin anterior en la cola");}
+ if(dir>0){
+  var it=(queue.list&&queue.list.length)?queue.list.shift():queue.next;
+  if(it){
+   if(curItem)history.push(curItem);
+   queue.prev=curItem;
+   queue.next=(queue.list&&queue.list.length)?queue.list[0]:null;
+   playItem(it);showBar();}
+  else showMsg("Sin siguiente en la cola");
+ }else{
+  var pit=history.length?history.pop():queue.prev;
+  if(pit){
+   if(curItem)queue.list=[curItem].concat(queue.list||[]);
+   queue.next=curItem;
+   playItem(pit);showBar();}
+  else showMsg("Sin anterior en la cola");}}
 document.getElementById("next").addEventListener("click",function(){step(1);});
 document.getElementById("prev").addEventListener("click",function(){step(-1);});
 function seekBy(d){
