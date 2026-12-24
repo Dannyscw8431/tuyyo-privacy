@@ -80,14 +80,15 @@ document.getElementById("official").addEventListener("click",function(){
 function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),cmdTs:c.ts||0,action:c.action||"",
   id:c.id||"",title:c.title||"",pos:Math.floor(curPos||0),
-  anuncios278:1,recargas:recargas278,
+  anuncios278:1,pc283:1,recargas:recargas278,
+  colaRestante:(queue&&queue.list)?queue.list.length:0,
   type:c.type||(c.url?"direct":"embed"),state:state})}).catch(function(){});}
 var estadoEl=document.getElementById("estado");
 function setEstado(t){if(estadoEl)estadoEl.textContent=t;}
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1,sincronia277:1,anuncios278:1})})
+  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1,sincronia277:1,anuncios278:1,pc283:1})})
  .then(function(r){setEstado(r.ok?"Conectado - esperando a Stick (codigo "+code+")"
    :"Reintentando conexion...");if(!r.ok)setTimeout(alive,3000);})
  .catch(function(){setEstado("Sin conexion - reintentando...");setTimeout(alive,3000);});}
@@ -249,5 +250,6 @@ function speedCmd278(c){
 setInterval(function(){
  if(f.style.display==="block")try{f.contentWindow.postMessage(
   JSON.stringify({event:"listening",id:"stick278"}),"*");}catch(e){}},2000);
+setInterval(function(){if(cur&&cur.id)ack(cur,"latido283");},5000);
 setInterval(poll,700);poll();
 </script></body></html>
