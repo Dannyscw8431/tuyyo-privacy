@@ -41,6 +41,12 @@ select{font-size:16px;padding:10px;border-radius:999px;border:0;font-weight:700}
 <select id="fmt"><option value="">Completo</option><option value="169">16:9</option>
 <option value="43">4:3</option><option value="916">9:16</option>
 <option value="fill">Rellenar</option></select>
+<button id="like284" type="button" title="Me gusta">&#10084;</button>
+<button id="save284" type="button" title="Guardar">&#128278;</button>
+<button id="follow284" type="button" title="Seguir">Seguir</button>
+<input id="vol284" type="range" min="0" max="100" value="100" title="Volumen" style="width:90px;accent-color:#20e6df">
+<select id="speed284" title="Velocidad"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
+<span id="sync284" style="font-size:15px;opacity:.9"></span>
 <button id="official" type="button">Abrir oficial</button>
 <button id="fs2" type="button">Expandir</button></div>
 <script>/**
@@ -80,7 +86,8 @@ document.getElementById("official").addEventListener("click",function(){
 function ack(c,state){fetch(BASE+"/tvcode/"+code+"/ack.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),cmdTs:c.ts||0,action:c.action||"",
   id:c.id||"",title:c.title||"",pos:Math.floor(curPos||0),
-  anuncios278:1,pc283:1,recargas:recargas278,
+  anuncios278:1,pc283:1,sincronia284:1,recargas:recargas278,
+  like:st284.like?1:0,guardado:st284.guardado?1:0,sigue:st284.sigue?1:0,muted:st284.muted?1:0,volumen:st284.volumen,pestana:st284.pestana,busqueda:st284.busqueda,autor:st284.autor,
   colaRestante:(queue&&queue.list)?queue.list.length:0,
   type:c.type||(c.url?"direct":"embed"),state:state})}).catch(function(){});}
 var estadoEl=document.getElementById("estado");
@@ -88,7 +95,7 @@ function setEstado(t){if(estadoEl)estadoEl.textContent=t;}
 function alive(){fetch(BASE+"/tvcode/"+code+"/alive.json",{method:"PUT",
  body:JSON.stringify({ts:Date.now(),ua:navigator.userAgent.slice(0,80),
   kind:/Windows|Macintosh|Linux/i.test(navigator.userAgent)?"pc":"tv",
-  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1,sincronia277:1,anuncios278:1,pc283:1})})
+  qr:1,embed:1,controles274:1,qr275:1,desconectar276:1,sincronia277:1,anuncios278:1,pc283:1,sincronia284:1})})
  .then(function(r){setEstado(r.ok?"Conectado - esperando a Stick (codigo "+code+")"
    :"Reintentando conexion...");if(!r.ok)setTimeout(alive,3000);})
  .catch(function(){setEstado("Sin conexion - reintentando...");setTimeout(alive,3000);});}
@@ -137,6 +144,7 @@ function poll(){
  fetch(BASE+"/tvcode/"+code+"/cmd.json").then(function(r){return r.json();})
  .then(function(c){
   if(c&&c.ts&&c.ts!==last){last=c.ts;
+   if(c.action==="sync284"){apply284(c);return;}
    if(c.action==="queue"){queue={prev:c.prev||null,next:(c.queue&&c.queue[0])||c.next||null,list:c.queue||[]};if(cur)cur.id=c.id||cur.id;ack(c,"cola-actualizada");return;}
    if(c.action==="seek"){seekCmd278(c);showBar();return;}
    if(c.action==="speed"){speedCmd278(c);showBar();return;}
@@ -183,7 +191,7 @@ function step(dir){
    queue.prev=curItem;
    queue.next=(queue.list&&queue.list.length)?queue.list[0]:null;
    playItem(it);showBar();}
-  else showMsg("Sin siguiente en la cola");
+  else{showMsg("Siguiente automatico: pidiendo cola a Stick");ack(cur||{},"sin-siguiente284");}
  }else{
   var pit=history.length?history.pop():queue.prev;
   if(pit){
@@ -209,7 +217,7 @@ function togglePlay(){
   if(paused)pauseAll(null);else resumeAll(cur||{});}
  document.getElementById("playpause").innerHTML=paused?"&#9654;":"&#10074;&#10074;";
  showBar();}
-document.getElementById("playpause").addEventListener("click",togglePlay);
+document.getElementById("playpause").addEventListener("click",function(){togglePlay();});
 var seekEl=document.getElementById("seek"),timeEl=document.getElementById("time");
 seekEl.addEventListener("input",function(){
  var t=(+this.value/100)*(curDur||v.duration||0);
@@ -250,6 +258,81 @@ function speedCmd278(c){
 setInterval(function(){
  if(f.style.display==="block")try{f.contentWindow.postMessage(
   JSON.stringify({event:"listening",id:"stick278"}),"*");}catch(e){}},2000);
+
+var st284={like:false,guardado:false,sigue:false,muted:false,
+ volumen:1,pestana:"parati",busqueda:"",autor:"",id:""};
+var sello284=0;
+function ack284(que,extra){
+ var body={origen:"pc",sello:Date.now(),que:que,
+  id:(cur&&cur.id)||st284.id,autor:st284.autor,
+  like:st284.like,guardado:st284.guardado,sigue:st284.sigue,
+  muted:st284.muted,volumen:st284.volumen,
+  velocidad:parseFloat(document.getElementById("speed284").value)||1,
+  pos:Math.floor(curPos||0),firmado:code,ts:Date.now()};
+ if(extra)for(var k in extra)body[k]=extra[k];
+ fetch(BASE+"/tvcode/"+code+"/ack284.json",{method:"PUT",
+  body:JSON.stringify(body)}).catch(function(){});
+}
+function pinta284(){
+ document.getElementById("like284").style.background=
+  st284.like?"#fe2c55":"#20e6df";
+ document.getElementById("save284").style.background=
+  st284.guardado?"#ffb02e":"#20e6df";
+ document.getElementById("follow284").textContent=
+  st284.sigue?("Siguiendo"+(st284.autor?" @"+st284.autor:""))
+  :("Seguir"+(st284.autor?" @"+st284.autor:""));
+ document.getElementById("vol284").value=
+  Math.round((st284.muted?0:st284.volumen)*100);
+ var partes=[];
+ if(st284.pestana)partes.push(st284.pestana);
+ if(st284.busqueda)partes.push("buscar: "+st284.busqueda);
+ if(st284.historial&&st284.historial.length)partes.push("antes: "+st284.historial.slice(0,3).join(", "));
+ document.getElementById("sync284").textContent=partes.join(" - ");
+}
+function aplicaVol284(){
+ try{v.volume=st284.muted?0:st284.volumen;
+  v.muted=!!st284.muted;}catch(e){}
+ ytCmd278("setVolume",[Math.round((st284.muted?0:st284.volumen)*100)]);
+ if(st284.muted)ytCmd278("mute",[]);else ytCmd278("unMute",[]);
+}
+function apply284(c){
+ if(c.sello&&c.sello<=sello284)return;
+ if(c.sello)sello284=c.sello;
+ st284={like:!!c.like,guardado:!!c.guardado,sigue:!!c.sigue,
+  muted:!!c.muted,volumen:(typeof c.volumen==="number"?c.volumen:1),
+  pestana:c.pestana||"",busqueda:c.busqueda||"",
+  autor:c.autor||"",historial:c.historial||[],id:c.id||st284.id};
+ if(typeof c.velocidad==="number")
+  document.getElementById("speed284").value=String(c.velocidad);
+ aplicaVol284();pinta284();showBar();
+}
+document.getElementById("like284").addEventListener("click",function(){
+ st284.like=!st284.like;pinta284();ack284("like");showBar();});
+document.getElementById("save284").addEventListener("click",function(){
+ st284.guardado=!st284.guardado;pinta284();ack284("guardar");showBar();});
+document.getElementById("follow284").addEventListener("click",function(){
+ st284.sigue=!st284.sigue;pinta284();ack284("seguir");showBar();});
+document.getElementById("vol284").addEventListener("input",function(){
+ st284.volumen=(+this.value)/100;st284.muted=st284.volumen<=0;
+ aplicaVol284();ack284("volumen");showBar();});
+document.getElementById("speed284").addEventListener("change",function(){
+ var sp=parseFloat(this.value)||1;
+ if(v.style.display==="block"){try{v.playbackRate=sp;}catch(e){}}
+ else ytCmd278("setPlaybackRate",[sp]);
+ ack284("velocidad");showBar();});
+var _step284=step;
+step=function(dir){_step284(dir);
+ setTimeout(function(){ack284(dir>0?"siguiente":"anterior",
+  {id:(cur&&cur.id)||st284.id});},60);};
+var _tog284=togglePlay;
+togglePlay=function(){_tog284();
+ ack284(paused?"pausa":"play");};
+var _seekBy284=seekBy;
+seekBy=function(d){_seekBy284(d);
+ setTimeout(function(){ack284("correr");},60);};
+seekEl.addEventListener("change",function(){
+ setTimeout(function(){ack284("correr");},60);});
+
 setInterval(function(){if(cur&&cur.id)ack(cur,"latido283");},5000);
 setInterval(poll,700);poll();
 </script></body></html>
